@@ -4,7 +4,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { reminderConfig, runReminders, runAnnouncements, announcementConfig, verifyWhatsAppConnection } = require('./reminders');
+const { reminderConfig, runReminders, runAnnouncements, announcementConfig, whatsappPhone, verifyWhatsAppConnection } = require('./reminders');
 const { createStorage, StorageError } = require('./storage');
 
 const PORT = Number(process.env.PORT || 3000);
