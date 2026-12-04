@@ -6,13 +6,29 @@ const digits = value => String(value || '').replace(/\D/g, '');
 function today() { const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()); const p=Object.fromEntries(parts.map(x=>[x.type,x.value])); return `${p.year}-${p.month}-${p.day}`; }
 const dateLabel = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : 'Não informado';
 let students = [], dataVersion;
+const defaultMessageTemplate = 'Olá, {nome}! Aqui é da Bravo Futevôlei. Estou entrando em contato sobre seu plano {plano}, com vencimento em {vencimento}. O valor do plano é {valor}. Como posso ajudar?';
+let whatsappMessageTemplate = defaultMessageTemplate;
 function loginView(){students=[]; $('rows').replaceChildren(); $('dashboard').hidden=true; $('logout').hidden=true; $('loginView').hidden=false; $('loading').hidden=true; $('studentDialog').close();$('whatsappDialog').close();}
 async function api(path, options){const response=await fetch(path,options);const data=await response.json();if(response.status===401){loginView();throw new Error(data.error || 'Entre novamente.');}if(!response.ok)throw new Error(data.error || 'Não foi possível concluir a operação.');return data;}
-async function load(){const data=await api('/api/admin/state');students=data.students || [];dataVersion=data.dataVersion;$('loginView').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;$('loading').hidden=true;render();await loadStorage();await loadReminders();}
+async function load(){const data=await api('/api/admin/state');students=data.students || [];dataVersion=data.dataVersion;$('loginView').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;$('loading').hidden=true;render();await loadStorage();await loadReminders();render();}
+function whatsappNumber(value) {
+  const number = digits(value);
+  if (number.length === 10 || number.length === 11) return '55' + number;
+  return /^55\d{10,11}$/.test(number) ? number : '';
+}
+function fillWhatsAppMessage(student) {
+  const values = {
+    nome: student.name || '',
+    plano: student.plan || 'seu plano',
+    vencimento: dateLabel(student.expiresAt),
+    valor: student.fee === '' || student.fee == null ? 'não informado' : money(student.fee)
+  };
+  return whatsappMessageTemplate.replace(/\{(nome|plano|vencimento|valor)\}/g, (_, key) => values[key]);
+}
 function render(){const day=today(),query=$('search').value.trim().toLocaleLowerCase('pt-BR'),filter=$('filter').value;const active=students.filter(s=>s.status==='Ativo');const late=s=>s.status==='Ativo' && s.expiresAt && s.expiresAt<day;
 $('total').textContent=students.length;$('active').textContent=active.length;$('overdue').textContent=students.filter(late).length;$('revenue').textContent=money(active.reduce((sum,s)=>sum+(Number(s.fee)||0),0));
 const list=students.filter(s=>(!query || String(s.name).toLocaleLowerCase('pt-BR').includes(query) || (digits(query) && digits(s.phone).includes(digits(query)))) && (filter==='all' || filter==='active' && s.status==='Ativo' || filter==='inactive' && s.status==='Inativo' || filter==='late' && late(s) || filter==='today' && s.status==='Ativo' && s.expiresAt===day)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));
-$('rows').innerHTML=list.map(s=>{const overdue=s.expiresAt && s.expiresAt<day;const label=!s.expiresAt?'Sem vencimento':overdue?'Vencida':s.expiresAt===day?'Vence hoje':'A vencer';return `<tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.phone)}</td><td>${esc(s.plan || '—')}</td><td>${s.fee==='' || s.fee==null?'Não informado':money(s.fee)}</td><td>${dateLabel(s.expiresAt)}</td><td><span class="pill ${overdue?'late':!s.expiresAt?'muted':''}">${label}</span></td><td><span class="pill ${s.status==='Ativo'?'':'muted'}">${esc(s.status || 'Inativo')}</span></td><td><button class="secondary table-action" data-edit="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">Editar</button></td></tr>`;}).join('');$('empty').hidden=list.length>0;$('count').textContent=`${list.length} de ${students.length} alunos`;
+$('rows').innerHTML=list.map(s=>{const overdue=s.expiresAt && s.expiresAt<day;const label=!s.expiresAt?'Sem vencimento':overdue?'Vencida':s.expiresAt===day?'Vence hoje':'A vencer';const number=whatsappNumber(s.phone);const whatsapp=number?`<a class="whatsapp-button" href="https://wa.me/${number}?text=${encodeURIComponent(fillWhatsAppMessage(s))}" target="_blank" rel="noopener noreferrer" aria-label="Chamar ${esc(s.name)} no WhatsApp">Chamar no WhatsApp</a>`:'<span class="foot">Telefone inválido</span>';return `<tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.phone)}</td><td>${esc(s.plan || '—')}</td><td>${s.fee==='' || s.fee==null?'Não informado':money(s.fee)}</td><td>${dateLabel(s.expiresAt)}</td><td><span class="pill ${overdue?'late':!s.expiresAt?'muted':''}">${label}</span></td><td><span class="pill ${s.status==='Ativo'?'':'muted'}">${esc(s.status || 'Inativo')}</span></td><td><div class="student-actions">${whatsapp}<button class="secondary table-action" data-edit="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">Editar</button></div></td></tr>`;}).join('');$('empty').hidden=list.length>0;$('count').textContent=`${list.length} de ${students.length} alunos`;
 }
 function edit(id){const s=students.find(s=>s.id===id)||{};$('studentForm').reset();$('studentId').value=s.id||'';for(const field of ['name','phone','plan','fee','expiresAt','notes'])$(field).value=s[field]??'';$('status').value=['Ativo','Inativo','Experimental'].includes(s.status)?s.status:'Ativo';$('formTitle').textContent=s.id?'Editar aluno':'Cadastrar aluno';$('formError').textContent='';updatePlanOptions();$('studentDialog').showModal();$('name').focus();}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('newStudent').addEventListener('click',()=>edit());$('cancel').addEventListener('click',()=>$('studentDialog').close());$('rows').addEventListener('click',event=>{const button=event.target.closest('[data-edit]');if(button)edit(button.dataset.edit);});
@@ -24,6 +40,9 @@ $('logout').addEventListener('click',async()=>{try{await api('/api/logout',{meth
 async function loadReminders() {
   try {
     const data = await api('/api/admin/reminders');
+    whatsappMessageTemplate = data.messageTemplate || defaultMessageTemplate;
+    $('whatsappMessageTemplate').value = whatsappMessageTemplate;
+    dataVersion = data.dataVersion;
     $('reminderStatus').textContent = data.ready ? 'Automação ativada. Os vencimentos são verificados ao iniciar o sistema e a cada hora.' : 'Envio automático desligado. É necessário conectar a conta de WhatsApp da escola e configurar o modelo aprovado de mensagem.';
     const counts = {};
     for (const record of data.records) counts[record.status] = (counts[record.status] || 0) + 1;
@@ -68,4 +87,20 @@ $('verifyWhatsApp').addEventListener('click', async () => {
       : data.message;
   } catch (error) { $('whatsappConnectionStatus').textContent = error.message; }
   finally { $('verifyWhatsApp').disabled = false; }
+});
+
+$('saveMessageTemplate').addEventListener('click', async () => {
+  const button = $('saveMessageTemplate'), messageTemplate = $('whatsappMessageTemplate').value.trim();
+  $('messageTemplateStatus').className = 'message-status';
+  $('messageTemplateStatus').textContent = '';
+  if (!messageTemplate) { $('messageTemplateStatus').textContent = 'Escreva uma mensagem antes de salvar.'; return; }
+  button.disabled = true;
+  try {
+    const result = await api('/api/admin/reminder-message', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageTemplate, dataVersion }) });
+    whatsappMessageTemplate = messageTemplate; dataVersion = result.dataVersion; render();
+    $('messageTemplateStatus').className = 'message-status success';
+    $('messageTemplateStatus').textContent = 'Mensagem salva. Os botões do WhatsApp usarão esse texto.';
+  } catch (error) { $('messageTemplateStatus').textContent = error.message; }
+  finally { button.disabled = false; }
 });

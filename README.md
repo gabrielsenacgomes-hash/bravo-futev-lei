@@ -53,6 +53,12 @@ Sem as variáveis, o modo local continua disponível para desenvolvimento. O pai
 
 Os registros de avisos de WhatsApp também ficam no banco externo. O Render Free ainda suspende o servidor, portanto as verificações horárias não acontecem enquanto estiver suspenso.
 
+### Contato de alunos e mensagens
+
+Cada cadastro tem o botão **Chamar no WhatsApp**, que abre a conversa com o número do aluno e uma mensagem padrão preenchida. O texto é editável no painel e aceita `{nome}`, `{plano}`, `{vencimento}` e `{valor}`. O envio continua sob confirmação da equipe no WhatsApp.
+
+Os avisos automáticos de mensalidade enviados pela Cloud API continuam usando um modelo aprovado pela Meta; o texto personalizado acima serve para os contatos iniciados pelo botão e não substitui esse modelo. A automação automática permanece sujeita à aprovação e configuração do template da Meta.
+
 ### Botão de vinculação no painel
 
 Em **Avisos de mensalidade por WhatsApp**, o botão **Vincular WhatsApp da Bravo** abre as instruções para configurar a conta Meta e as variáveis seguras no Render. **Verificar conexão** consulta apenas os dados do número na Cloud API, após autenticação administrativa, sem disparar mensagens. O resultado não expõe o token e não confirma aprovação do modelo ou entrega de avisos.

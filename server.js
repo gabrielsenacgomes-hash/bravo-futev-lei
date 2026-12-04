@@ -10,6 +10,7 @@ const { createStorage, StorageError } = require('./storage');
 const PORT = Number(process.env.PORT || 3000);
 const PASSWORD = process.env.ADMIN_PASSWORD || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const DEFAULT_WHATSAPP_MESSAGE_TEMPLATE = 'Olá, {nome}! Aqui é da Bravo Futevôlei. Estou entrando em contato sobre seu plano {plano}, com vencimento em {vencimento}. O valor do plano é {valor}. Como posso ajudar?';
 const sessions = new Map();
 const loginAttempts = new Map();
 const studentLoginAttempts = new Map();
@@ -160,8 +161,21 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && route === '/api/admin/reminders') {
       if (!requireAdmin(req, res)) return;
-      const config = reminderConfig();
-      return json(res, 200, { ...config, records: Object.values((await readData()).reminders) });
+      const config = reminderConfig(), data = await readData();
+      return json(res, 200, { ...config, records: Object.values(data.reminders),
+        messageTemplate: data.settings?.whatsappMessageTemplate || DEFAULT_WHATSAPP_MESSAGE_TEMPLATE,
+        dataVersion: storage.version(data) });
+    }
+
+    if (req.method === 'PUT' && route === '/api/admin/reminder-message') {
+      if (!requireAdmin(req, res)) return;
+      const body = await readBody(req), messageTemplate = String(body.messageTemplate || '').trim();
+      if (!messageTemplate || messageTemplate.length > 1500) return json(res, 400, { error: 'A mensagem deve ter entre 1 e 1.500 caracteres.' });
+      const data = await readData();
+      if (body.dataVersion !== undefined && body.dataVersion !== storage.version(data)) return json(res, 409, { error: 'Os dados foram atualizados em outra operação. Recarregue o painel e tente salvar novamente.' });
+      data.settings = { ...(data.settings || {}), whatsappMessageTemplate: messageTemplate };
+      await saveData(data);
+      return json(res, 200, { saved: true, dataVersion: storage.version(data) });
     }
 
     if (req.method === 'GET' && route === '/api/admin/state') {
