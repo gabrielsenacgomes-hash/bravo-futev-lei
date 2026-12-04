@@ -164,16 +164,18 @@ const server = http.createServer(async (req, res) => {
       const config = reminderConfig(), data = await readData();
       return json(res, 200, { ...config, records: Object.values(data.reminders),
         messageTemplate: data.settings?.whatsappMessageTemplate || DEFAULT_WHATSAPP_MESSAGE_TEMPLATE,
+        messageTemplates: Array.isArray(data.settings?.whatsappMessageTemplates) ? data.settings.whatsappMessageTemplates : [data.settings?.whatsappMessageTemplate || DEFAULT_WHATSAPP_MESSAGE_TEMPLATE, '', '', ''],
         dataVersion: storage.version(data) });
     }
 
     if (req.method === 'PUT' && route === '/api/admin/reminder-message') {
       if (!requireAdmin(req, res)) return;
       const body = await readBody(req), messageTemplate = String(body.messageTemplate || '').trim();
-      if (!messageTemplate || messageTemplate.length > 1500) return json(res, 400, { error: 'A mensagem deve ter entre 1 e 1.500 caracteres.' });
+      const messageTemplates = Array.isArray(body.messageTemplates) ? body.messageTemplates.map(value => String(value || '').trim()) : [messageTemplate, '', '', ''];
+      if (messageTemplates.length !== 4 || messageTemplates.some(value => value.length > 1500) || !messageTemplates[0]) return json(res, 400, { error: 'Preencha a mensagem de pagamento e limite cada mensagem a 1.500 caracteres.' });
       const data = await readData();
       if (body.dataVersion !== undefined && body.dataVersion !== storage.version(data)) return json(res, 409, { error: 'Os dados foram atualizados em outra operação. Recarregue o painel e tente salvar novamente.' });
-      data.settings = { ...(data.settings || {}), whatsappMessageTemplate: messageTemplate };
+      data.settings = { ...(data.settings || {}), whatsappMessageTemplate: messageTemplates[0], whatsappMessageTemplates: messageTemplates };
       await saveData(data);
       return json(res, 200, { saved: true, dataVersion: storage.version(data) });
     }
