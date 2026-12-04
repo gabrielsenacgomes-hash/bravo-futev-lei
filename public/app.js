@@ -7,6 +7,7 @@ function today() { const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Ame
 const dateLabel = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value.split('-').reverse().join('/') : 'Não informado';
 let students = [], dataVersion;
 const defaultMessageTemplate = 'Olá, {nome}! Aqui é da Bravo Futevôlei. Estou entrando em contato sobre seu plano {plano}, com vencimento em {vencimento}. O valor do plano é {valor}. Como posso ajudar?';
+let whatsappMessageTemplates = [defaultMessageTemplate, '', '', ''];
 let whatsappMessageTemplate = defaultMessageTemplate;
 function loginView(){students=[]; $('rows').replaceChildren(); $('dashboard').hidden=true; $('logout').hidden=true; $('loginView').hidden=false; $('loading').hidden=true; $('studentDialog').close();$('whatsappDialog').close();}
 async function api(path, options){const response=await fetch(path,options);const data=await response.json();if(response.status===401){loginView();throw new Error(data.error || 'Entre novamente.');}if(!response.ok)throw new Error(data.error || 'Não foi possível concluir a operação.');return data;}
@@ -16,22 +17,23 @@ function whatsappNumber(value) {
   if (number.length === 10 || number.length === 11) return '55' + number;
   return /^55\d{10,11}$/.test(number) ? number : '';
 }
-function fillWhatsAppMessage(student) {
+function fillWhatsAppMessage(student, template = whatsappMessageTemplate) {
   const values = {
     nome: student.name || '',
     plano: student.plan || 'seu plano',
     vencimento: dateLabel(student.expiresAt),
     valor: student.fee === '' || student.fee == null ? 'não informado' : money(student.fee)
   };
-  return whatsappMessageTemplate.replace(/\{(nome|plano|vencimento|valor)\}/g, (_, key) => values[key]);
+  return template.replace(/\{(nome|plano|vencimento|valor)\}/g, (_, key) => values[key]);
 }
 function render(){const day=today(),query=$('search').value.trim().toLocaleLowerCase('pt-BR'),filter=$('filter').value;const active=students.filter(s=>s.status==='Ativo');const late=s=>s.status==='Ativo' && s.expiresAt && s.expiresAt<day;
 $('total').textContent=students.length;$('active').textContent=active.length;$('overdue').textContent=students.filter(late).length;$('revenue').textContent=money(active.reduce((sum,s)=>sum+(Number(s.fee)||0),0));
 const list=students.filter(s=>(!query || String(s.name).toLocaleLowerCase('pt-BR').includes(query) || (digits(query) && digits(s.phone).includes(digits(query)))) && (filter==='all' || filter==='active' && s.status==='Ativo' || filter==='inactive' && s.status==='Inativo' || filter==='late' && late(s) || filter==='today' && s.status==='Ativo' && s.expiresAt===day)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));
-$('rows').innerHTML=list.map(s=>{const overdue=s.expiresAt && s.expiresAt<day;const label=!s.expiresAt?'Sem vencimento':overdue?'Vencida':s.expiresAt===day?'Vence hoje':'A vencer';const number=whatsappNumber(s.phone);const whatsapp=number?`<a class="whatsapp-button" href="https://wa.me/${number}?text=${encodeURIComponent(fillWhatsAppMessage(s))}" target="_blank" rel="noopener noreferrer" aria-label="Chamar ${esc(s.name)} no WhatsApp">Chamar no WhatsApp</a>`:'<span class="foot">Telefone inválido</span>';return `<tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.phone)}</td><td>${esc(s.plan || '—')}</td><td>${s.fee==='' || s.fee==null?'Não informado':money(s.fee)}</td><td>${dateLabel(s.expiresAt)}</td><td><span class="pill ${overdue?'late':!s.expiresAt?'muted':''}">${label}</span></td><td><span class="pill ${s.status==='Ativo'?'':'muted'}">${esc(s.status || 'Inativo')}</span></td><td><div class="student-actions">${whatsapp}<button class="secondary table-action" data-edit="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">Editar</button></div></td></tr>`;}).join('');$('empty').hidden=list.length>0;$('count').textContent=`${list.length} de ${students.length} alunos`;
+$('rows').innerHTML=list.map(s=>{const overdue=s.expiresAt && s.expiresAt<day;const label=!s.expiresAt?'Sem vencimento':overdue?'Vencida':s.expiresAt===day?'Vence hoje':'A vencer';const number=whatsappNumber(s.phone);const templateOptions=whatsappMessageTemplates.map((message,index)=>`<option value="${index}" ${index>0&&!message?'disabled':''}>${['Pagamento','Mensagem 2','Mensagem 3','Mensagem 4'][index]}${index>0&&!message?' (configure acima)':''}</option>`).join('');const initialMessage=fillWhatsAppMessage(s);const whatsapp=number?`<div class="whatsapp-send"><select data-message-choice aria-label="Tipo de mensagem para ${esc(s.name)}">${templateOptions}</select><a class="whatsapp-button" data-whatsapp-link href="https://wa.me/${number}?text=${encodeURIComponent(initialMessage)}" target="_blank" rel="noopener noreferrer" aria-label="Chamar ${esc(s.name)} no WhatsApp">Chamar no WhatsApp</a></div>`:'<span class="foot">Telefone inválido</span>';return `<tr><td><strong>${esc(s.name)}</strong></td><td>${esc(s.phone)}</td><td>${esc(s.plan || '—')}</td><td>${s.fee==='' || s.fee==null?'Não informado':money(s.fee)}</td><td>${dateLabel(s.expiresAt)}</td><td><span class="pill ${overdue?'late':!s.expiresAt?'muted':''}">${label}</span></td><td><span class="pill ${s.status==='Ativo'?'':'muted'}">${esc(s.status || 'Inativo')}</span></td><td><div class="student-actions">${whatsapp}<button class="secondary table-action" data-edit="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">Editar</button></div></td></tr>`;}).join('');$('empty').hidden=list.length>0;$('count').textContent=`${list.length} de ${students.length} alunos`;
 }
 function edit(id){const s=students.find(s=>s.id===id)||{};$('studentForm').reset();$('studentId').value=s.id||'';for(const field of ['name','phone','plan','fee','expiresAt','notes'])$(field).value=s[field]??'';$('status').value=['Ativo','Inativo','Experimental'].includes(s.status)?s.status:'Ativo';$('formTitle').textContent=s.id?'Editar aluno':'Cadastrar aluno';$('formError').textContent='';updatePlanOptions();$('studentDialog').showModal();$('name').focus();}
 $('search').addEventListener('input',render);$('filter').addEventListener('change',render);$('newStudent').addEventListener('click',()=>edit());$('cancel').addEventListener('click',()=>$('studentDialog').close());$('rows').addEventListener('click',event=>{const button=event.target.closest('[data-edit]');if(button)edit(button.dataset.edit);});
+$('rows').addEventListener('change',event=>{const select=event.target.closest('[data-message-choice]');if(!select)return;const row=select.closest('tr'),link=row?.querySelector('[data-whatsapp-link]'),studentName=row?.querySelector('strong')?.textContent,student=students.find(item=>item.name===studentName);if(link&&student){const number=whatsappNumber(student.phone),template=whatsappMessageTemplates[Number(select.value)]||'';link.href=`https://wa.me/${number}?text=${encodeURIComponent(fillWhatsAppMessage(student,template))}`;}});
 $('studentForm').addEventListener('submit',async event=>{event.preventDefault();const phone=digits($('phone').value);if(phone.length<10 || phone.length>15){$('formError').textContent='Informe um telefone com DDD, entre 10 e 15 dígitos.';return;}const id=$('studentId').value || crypto.randomUUID();const original=students.find(s=>s.id===id)||{};const updated={...original,id};for(const field of ['name','phone','plan','expiresAt','status','notes'])updated[field]=$(field).value.trim();updated.fee=Number($('fee').value);const next=students.some(s=>s.id===id)?students.map(s=>s.id===id?updated:s):[...students,updated];$('save').disabled=true;$('formError').textContent='';try{const result=await api('/api/admin/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({students:next,dataVersion})});dataVersion=result.dataVersion;students=next;render();$('studentDialog').close();$('notice').textContent='';}catch(error){$('formError').textContent=error.message;}finally{$('save').disabled=false;}});
 $('loginForm').addEventListener('submit',async event=>{event.preventDefault();const button=event.submitter;button.disabled=true;$('loginError').textContent='';try{await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});$('password').value='';await load();}catch(error){$('loginError').textContent=error.message;}finally{button.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});loginView();}catch(error){$('notice').textContent=error.message;}});
@@ -41,7 +43,9 @@ async function loadReminders() {
   try {
     const data = await api('/api/admin/reminders');
     whatsappMessageTemplate = data.messageTemplate || defaultMessageTemplate;
-    $('whatsappMessageTemplate').value = whatsappMessageTemplate;
+    whatsappMessageTemplates = Array.isArray(data.messageTemplates) ? data.messageTemplates : [whatsappMessageTemplate, '', '', ''];
+    whatsappMessageTemplates = [whatsappMessageTemplate, ...whatsappMessageTemplates.slice(1, 4)];
+    for (let index = 0; index < 4; index++) $(`whatsappMessageTemplate${index || ''}`).value = whatsappMessageTemplates[index] || '';
     dataVersion = data.dataVersion;
     $('reminderStatus').textContent = data.ready ? 'Automação ativada. Os vencimentos são verificados ao iniciar o sistema e a cada hora.' : 'Envio automático desligado. É necessário conectar a conta de WhatsApp da escola e configurar o modelo aprovado de mensagem.';
     const counts = {};
@@ -90,15 +94,16 @@ $('verifyWhatsApp').addEventListener('click', async () => {
 });
 
 $('saveMessageTemplate').addEventListener('click', async () => {
-  const button = $('saveMessageTemplate'), messageTemplate = $('whatsappMessageTemplate').value.trim();
+  const button = $('saveMessageTemplate'), messageTemplates = [0,1,2,3].map(index => $(`whatsappMessageTemplate${index || ''}`).value.trim()), messageTemplate = messageTemplates[0];
   $('messageTemplateStatus').className = 'message-status';
   $('messageTemplateStatus').textContent = '';
-  if (!messageTemplate) { $('messageTemplateStatus').textContent = 'Escreva uma mensagem antes de salvar.'; return; }
+  if (!messageTemplate) { $('messageTemplateStatus').textContent = 'Preencha a mensagem de pagamento antes de salvar.'; return; }
+  if (messageTemplates.some(message => message.length > 1500)) { $('messageTemplateStatus').textContent = 'Cada mensagem pode ter até 1.500 caracteres.'; return; }
   button.disabled = true;
   try {
     const result = await api('/api/admin/reminder-message', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messageTemplate, dataVersion }) });
-    whatsappMessageTemplate = messageTemplate; dataVersion = result.dataVersion; render();
+      body: JSON.stringify({ messageTemplate, messageTemplates, dataVersion }) });
+    whatsappMessageTemplate = messageTemplate; whatsappMessageTemplates = messageTemplates; dataVersion = result.dataVersion; render();
     $('messageTemplateStatus').className = 'message-status success';
     $('messageTemplateStatus').textContent = 'Mensagem salva. Os botões do WhatsApp usarão esse texto.';
   } catch (error) { $('messageTemplateStatus').textContent = error.message; }
