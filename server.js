@@ -204,10 +204,11 @@ const server = http.createServer(async (req, res) => {
       if (body.debtors !== undefined && !Array.isArray(body.debtors)) return json(res, 400, { error: 'Informe uma lista válida de pendências.' });
       const debtors = Array.isArray(body.debtors) ? body.debtors : data.debtors;
       if (debtors.length > 10000 || new Set(debtors.map(item => item?.id)).size !== debtors.length || debtors.some(item => {
-        if (!item || typeof item.id !== 'string' || !item.id || typeof item.studentId !== 'string' || !item.studentId || typeof item.category !== 'string' || !['Mensalidade', 'Uniforme', 'Campeonato', 'Outro'].includes(item.category) || typeof item.description !== 'string' || !item.description.trim() || item.description.length > 200 || !['Pendente', 'Quitado'].includes(item.status || 'Pendente')) return true;
-        const studentExists = students.some(student => student.id === item.studentId);
+        if (!item || typeof item.id !== 'string' || !item.id || typeof item.studentId !== 'string' || typeof item.studentName !== 'string' || item.studentName.length > 120 || typeof item.category !== 'string' || !['Mensalidade', 'Uniforme', 'Campeonato', 'Outro'].includes(item.category) || typeof item.description !== 'string' || item.description.length > 200 || !['Pendente', 'Quitado'].includes(item.status || 'Pendente')) return true;
+        const studentExists = item.studentId && students.some(student => student.id === item.studentId);
         const existingOrphan = data.debtors.some(existing => existing.id === item.id && existing.studentId === item.studentId);
-        return !studentExists && !existingOrphan || item.amount !== '' && item.amount != null && (!Number.isFinite(Number(item.amount)) || Number(item.amount) < 0) || item.dueDate && !dateIsValid(item.dueDate) || String(item.notes || '').length > 1000;
+        const hasDetails = item.description.trim() || String(item.notes || '').trim() || item.amount !== '' && item.amount != null;
+        return !hasDetails || item.studentId && !studentExists && !existingOrphan || !item.studentId && !item.studentName.trim() || item.amount !== '' && item.amount != null && (!Number.isFinite(Number(item.amount)) || Number(item.amount) < 0) || item.dueDate && !dateIsValid(item.dueDate) || String(item.notes || '').length > 1000;
       })) return json(res, 400, { error: 'Revise aluno, tipo, descrição, valor e data das pendências.' });
       if (slots.some(s => !Number.isInteger(Number(s.day)) || Number(s.day) < 0 || Number(s.day) > 6 || !/^\d{2}:\d{2}$/.test(s.start) || !/^\d{2}:\d{2}$/.test(s.end) || s.end <= s.start || !Number.isInteger(Number(s.capacity)) || Number(s.capacity) < 1 || Number(s.capacity) > 30)) return json(res, 400, { error: 'Revise os horários e o número de vagas.' });
       if (overlaps(slots)) return json(res, 400, { error: 'Há horários que se sobrepõem no mesmo dia.' });
