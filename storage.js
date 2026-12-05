@@ -8,7 +8,7 @@ class StorageError extends Error {
 }
 function normalize(value) {
   if (!value || !Array.isArray(value.students)) throw new StorageError('Os dados armazenados são inválidos. Nenhum cadastro foi substituído.');
-  return { ...value, students: value.students, slots: value.slots || [], bookings: value.bookings || [], studentAccounts: value.studentAccounts || [], reminders: value.reminders || {} };
+  return { ...value, students: value.students, slots: value.slots || [], bookings: value.bookings || [], studentAccounts: value.studentAccounts || [], reminders: value.reminders || {}, studentHistory: Array.isArray(value.studentHistory) ? value.studentHistory : [], debtors: Array.isArray(value.debtors) ? value.debtors : [] };
 }
 function emptyData() { return normalize({ students: [] }); }
 function createStorage({ env = process.env, fetchImpl = fetch } = {}) {
@@ -70,3 +70,4 @@ function createStorage({ env = process.env, fetchImpl = fetch } = {}) {
   };
 }
 module.exports = { createStorage, StorageError };
+

@@ -201,13 +201,33 @@ const server = http.createServer(async (req, res) => {
         return !student || typeof student.id !== 'string' || !student.id || typeof student.name !== 'string' || student.name.trim().length < 2 || student.name.length > 120 || phoneDigits(student.phone).length < 10 || phoneDigits(student.phone).length > 15 || student.fee === '' || student.fee == null || !Number.isFinite(Number(student.fee)) || Number(student.fee) < 0 || !dateIsValid(student.expiresAt);
       })) return json(res, 400, { error: 'Informe nome, telefone, valor do plano e vencimento válidos.' });
       if (new Set(students.map(student => student.id)).size !== students.length) return json(res, 400, { error: 'Cadastros duplicados.' });
+      if (body.debtors !== undefined && !Array.isArray(body.debtors)) return json(res, 400, { error: 'Informe uma lista válida de pendências.' });
+      const debtors = Array.isArray(body.debtors) ? body.debtors : data.debtors;
+      if (debtors.length > 10000 || new Set(debtors.map(item => item?.id)).size !== debtors.length || debtors.some(item => {
+        if (!item || typeof item.id !== 'string' || !item.id || typeof item.studentId !== 'string' || !item.studentId || typeof item.category !== 'string' || !['Mensalidade', 'Uniforme', 'Campeonato', 'Outro'].includes(item.category) || typeof item.description !== 'string' || !item.description.trim() || item.description.length > 200 || !['Pendente', 'Quitado'].includes(item.status || 'Pendente')) return true;
+        const studentExists = students.some(student => student.id === item.studentId);
+        const existingOrphan = data.debtors.some(existing => existing.id === item.id && existing.studentId === item.studentId);
+        return !studentExists && !existingOrphan || item.amount !== '' && item.amount != null && (!Number.isFinite(Number(item.amount)) || Number(item.amount) < 0) || item.dueDate && !dateIsValid(item.dueDate) || String(item.notes || '').length > 1000;
+      })) return json(res, 400, { error: 'Revise aluno, tipo, descrição, valor e data das pendências.' });
       if (slots.some(s => !Number.isInteger(Number(s.day)) || Number(s.day) < 0 || Number(s.day) > 6 || !/^\d{2}:\d{2}$/.test(s.start) || !/^\d{2}:\d{2}$/.test(s.end) || s.end <= s.start || !Number.isInteger(Number(s.capacity)) || Number(s.capacity) < 1 || Number(s.capacity) > 30)) return json(res, 400, { error: 'Revise os horários e o número de vagas.' });
       if (overlaps(slots)) return json(res, 400, { error: 'Há horários que se sobrepõem no mesmo dia.' });
       const studentIds = new Set(students.map(student => student.id));
       data.studentAccounts = data.studentAccounts.filter(account => studentIds.has(account.studentId));
-      const updated = { ...data, students, slots };
+      const previousById = new Map(data.students.map(student => [student.id, student]));
+      const nextById = new Map(students.map(student => [student.id, student]));
+      const occurredOn = todayInBrazil(), changes = [];
+      for (const student of students) {
+        const previous = previousById.get(student.id);
+        if (student.status === 'Ativo' && (!previous || previous.status !== 'Ativo')) changes.push({ id: crypto.randomUUID(), studentId: student.id, studentName: student.name, type: 'gained', date: occurredOn });
+      }
+      for (const previous of data.students) {
+        const next = nextById.get(previous.id);
+        if (previous.status === 'Ativo' && (!next || next.status !== 'Ativo')) changes.push({ id: crypto.randomUUID(), studentId: previous.id, studentName: next?.name || previous.name, type: 'lost', date: occurredOn });
+      }
+      data.studentHistory = [...data.studentHistory, ...changes].slice(-20000);
+      const updated = { ...data, students, slots, debtors };
       await saveData(updated);
-      return json(res, 200, { saved: true, dataVersion: storage.version(updated) });
+      return json(res, 200, { saved: true, dataVersion: storage.version(updated), studentHistory: updated.studentHistory });
     }
     if (req.method === 'DELETE' && route.startsWith('/api/admin/bookings/')) {
       if (!requireAdmin(req, res)) return;
@@ -247,3 +267,4 @@ async function checkReminders() {
 }
 checkReminders();
 setInterval(checkReminders, 60 * 60 * 1000).unref();
+
